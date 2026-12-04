@@ -65,7 +65,7 @@ label.check{display:flex;gap:10px;align-items:center;margin-top:12px;font-size:.
 .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);
   padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:20}
-nav .in{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;gap:2px}
+nav .in{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(6,1fr);align-items:center;gap:2px}
 .gtab{width:100%;border-collapse:collapse;font-size:.9rem;margin:4px 0 8px}
 .gtab td{padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:top}
 .gtab td:last-child{text-align:right;white-space:nowrap;font-weight:700}
@@ -148,6 +148,21 @@ details.rep[open]{padding-bottom:12px}
 .drow.head{color:var(--muted);font-size:.74rem;cursor:default}
 .drow.today{font-weight:700}
 .brow{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);font-size:.88rem;font-variant-numeric:tabular-nums}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface2);border-radius:12px;padding:4px;margin-bottom:10px}
+.seg button{border:none;background:transparent;border-radius:9px;min-height:38px;font-size:.9rem;color:var(--muted)}
+.seg button.on{background:var(--surface);color:var(--text);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.chips2 button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+.exc{display:flex;gap:12px;align-items:flex-start;padding:12px}
+.exfig{flex:none;width:112px;background:var(--surface2);border-radius:12px;padding:4px}
+.fig{display:block;width:100%;height:auto}
+.fig line{stroke:var(--text);stroke-width:4;stroke-linecap:round}
+.fig line.hi{stroke:var(--warn);stroke-width:5}
+.fig line.alt{opacity:.35}
+.fig .hd{fill:var(--surface);stroke:var(--text);stroke-width:3}
+.fig .pr line,.fig .pr rect,.fig .pr circle{stroke:var(--muted);fill:var(--muted);stroke-width:2;opacity:.6}
+.fig .pr2{fill:var(--muted);stroke:none}
+.fig .fl{stroke:var(--line);stroke-width:2}
+@media (max-width:360px){.exfig{width:92px}}
 </style>
 </head>
 <body>
@@ -157,6 +172,7 @@ details.rep[open]{padding-bottom:12px}
     <button class="tab" data-act="tab" data-tab="today"><span class="ic">📊</span>วันนี้</button>
     <button class="tab" data-act="tab" data-tab="report"><span class="ic">📈</span>สรุป</button>
     <button class="fab" data-act="add" aria-label="เพิ่มบันทึก">＋</button>
+    <button class="tab" data-act="tab" data-tab="workout"><span class="ic">🏋️</span>เวท</button>
     <button class="tab" data-act="tab" data-tab="chat"><span class="ic">💬</span>ถาม AI</button>
     <button class="tab" data-act="tab" data-tab="profile"><span class="ic">⚙️</span>โปรไฟล์</button>
   </div>
@@ -197,7 +213,7 @@ function toast(msg) {
 }
 
 /* ============ store (localStorage, with in-memory fallback) ============ */
-const K = { profile: "foodapp.profile", settings: "foodapp.settings", log: "foodapp.log", ex: "foodapp.ex", coach: "foodapp.coach", body: "foodapp.body", fav: "foodapp.fav", chat: "foodapp.chat" };
+const K = { profile: "foodapp.profile", settings: "foodapp.settings", log: "foodapp.log", ex: "foodapp.ex", coach: "foodapp.coach", body: "foodapp.body", fav: "foodapp.fav", chat: "foodapp.chat", days: "foodapp.days" };
 const mem = {};
 const store = {
   get(k, d) {
@@ -247,7 +263,7 @@ function compute(p) {
 }
 
 /* ============ state ============ */
-const DEFAULT_PROFILE = { sex: "male", age: "", height: "", weight: "", bf: "", targetBf: "", activity: 1.375, tdeeOverride: "", deficit: 20, protPerKg: 2.0 };
+const DEFAULT_PROFILE = { sex: "male", age: "", height: "", weight: "", bf: "", targetBf: "", activity: 1.375, tdeeOverride: "", deficit: 20, protPerKg: 2.0, wMin: "", wMax: "" };
 const state = {
   tab: "today",
   date: dateKey(),
@@ -259,6 +275,8 @@ const state = {
   coach: store.get(K.coach, {}), // { "YYYY-MM-DD" | "week:YYYY-MM-DD" | "month:YYYY-MM-DD": {sig,at,headline,score,good[],improve[],next} }
   body: store.get(K.body, {}),   // { date: {w, bf} }
   fav: store.get(K.fav, []),     // [ {id,name,items} ]
+  days: store.get(K.days, {}),   // { date: "train" | "rest" } — เลือกเองในหน้าวันนี้
+  wday: "",
   coachRun: {}, coachErrs: {}, coachSeq: 0,
   draft: null,
   pickMode: "food"
@@ -790,9 +808,11 @@ function sanitizeBackup(j) {
   let profile = null;
   if (j.profile && typeof j.profile === "object") {
     const p = j.profile, n = k => (p[k] === "" || p[k] == null ? "" : sNum(p[k]));
-    profile = { sex: p.sex === "female" ? "female" : "male", age: n("age"), height: n("height"), weight: n("weight"), bf: n("bf"), targetBf: n("targetBf"), activity: sNum(p.activity) || DEFAULT_PROFILE.activity, tdeeOverride: n("tdeeOverride"), deficit: sNum(p.deficit) || DEFAULT_PROFILE.deficit, protPerKg: sNum(p.protPerKg) || DEFAULT_PROFILE.protPerKg };
+    profile = { sex: p.sex === "female" ? "female" : "male", age: n("age"), height: n("height"), weight: n("weight"), bf: n("bf"), targetBf: n("targetBf"), activity: sNum(p.activity) || DEFAULT_PROFILE.activity, wMin: n("wMin"), wMax: n("wMax"), tdeeOverride: n("tdeeOverride"), deficit: sNum(p.deficit) || DEFAULT_PROFILE.deficit, protPerKg: sNum(p.protPerKg) || DEFAULT_PROFILE.protPerKg };
   }
-  return { log, ex, coach, body, fav, profile };
+  const days = {};
+  if (j.days && typeof j.days === "object") Object.keys(j.days).forEach(d => { if (DATE_RE.test(d) && (j.days[d] === "train" || j.days[d] === "rest")) days[d] = j.days[d]; });
+  return { log, ex, coach, body, fav, profile, days };
 }
 /* ---- backup reminder ---- */
 function backupDue() {
@@ -810,7 +830,7 @@ function backupCardHtml() {
 }
 function exportData() {
   state.settings.lastExport = dateKey(); store.set(K.settings, state.settings);
-  const data ={ app: "foodapp", v: 3, exported: new Date().toISOString(), profile: state.profile, log: state.log, ex: state.ex, coach: state.coach, body: state.body, fav: state.fav };
+  const data ={ app: "foodapp", v: 3, exported: new Date().toISOString(), profile: state.profile, log: state.log, ex: state.ex, coach: state.coach, body: state.body, fav: state.fav, days: state.days };
   download(`foodapp-backup-${dateKey()}.json`, JSON.stringify(data), "application/json");
 }
 const csvCell = v => { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
@@ -848,7 +868,14 @@ function macroBar(label, val, target, color) {
 }
 function leftHint(tot, t) {   // แปลงที่เหลือของวันนี้เป็นอาหารจริง
   const c = t.carb - tot.c, p = t.protein - tot.p, parts = [];
-  if (c > 9) parts.push(`ข้าวได้อีก ~<b>${half(c / 18)} ทัพพี</b>`); else if (c < -18) parts.push(`คาร์บเกินแล้ว ~${half(-c / 18)} ทัพพีข้าว`);
+  let swap = "";   // วันเวท: ไขมันกินที่ของคาร์บ → แนะนำแลกน้ำมันเป็นข้าว
+  if (t.dayType === "train" && c >= 18) {
+    const fo = tot.f - t.fat, kLeft = t.kcal - tot.kcal;
+    if (fo > 5) swap = `วันเวท: ไขมันเกินเป้าแล้ว ${r0(fo)} g แต่คาร์บยังขาด ${r0(c)} g → มื้อต่อไปสั่ง <b>"น้ำมันน้อย"</b> เลี่ยงของทอด/กะทิ/หนัง แล้วเติมข้าวแทน (น้ำมัน 2 ช้อนชา ≈ ข้าว 1 ทัพพี)`;
+    else if (c >= 50 && kLeft < c * 4 * 0.6) swap = `วันเวท: แคลอรี่ใกล้เต็มแต่คาร์บยังขาด ${r0(c)} g → มื้อที่เหลือ <b>ลดน้ำมัน 2 ช้อนชา แลกข้าว 1 ทัพพี</b> (แคลอรี่เท่าเดิม แรงยกดีขึ้น)`;
+  }
+  if (swap) parts.push(swap);
+  else if (c > 9) parts.push(`ข้าวได้อีก ~<b>${half(c / 18)} ทัพพี</b>`); else if (c < -18) parts.push(`คาร์บเกินแล้ว ~${half(-c / 18)} ทัพพีข้าว`);
   if (p > 5) parts.push(`โปรตีนขาด ${r0(p)} g ≈ อกไก่สุก <b>${Math.round(p / 0.3 / 10) * 10} g</b>${p <= 20 ? ` หรือไข่ ${Math.ceil(p / 6.5)} ฟอง` : ""}`);
   return parts.length ? `<div class="notice small" style="margin:8px 0 0">🍽️ ${parts.join(" · ")}</div>` : "";
 }
@@ -867,7 +894,7 @@ function mealCard(m) {
     <div class="row" style="margin-top:6px"><button class="btn small" data-act="edit" data-id="${m.id}">แก้ไข</button><button class="btn small danger" data-act="del" data-id="${m.id}">ลบ</button></div></div></div>`;
 }
 function renderToday() {
-  const t = compute(state.profile), tot = dayTotals(state.date), meals = state.log[state.date] || [];
+  const t = dayTarget(state.date), tot = dayTotals(state.date), meals = state.log[state.date] || [];
   const exs = state.ex[state.date] || [], et = exTotals(state.date);
   const isToday = state.date === dateKey();
   let h = `<div class="date-nav">
@@ -881,10 +908,11 @@ function renderToday() {
       <div class="card"><div class="kv"><span>กินไปแล้ว</span><b>${r0(tot.kcal)} kcal</b><span>โปรตีน / ไขมัน / คาร์บ</span><b>${r0(tot.p)} / ${r0(tot.f)} / ${r0(tot.c)} g</b></div>
       <div class="muted small" style="margin-top:6px">${extrasLine(tot)}</div></div>`;
   } else {
-    h += `<div class="card"><div class="row">${ringSvg(tot.kcal, t.kcal)}
+    h += `<div class="card">${dayTypeHtml(state.date, t)}<div class="row">${ringSvg(tot.kcal, t.kcal)}
       <div class="grow"><div class="kv"><span class="muted">กินไป</span><b>${r0(tot.kcal)} kcal</b><span class="muted">เป้าหมาย</span><b>${t.kcal} kcal</b></div></div></div>
       ${macroBar("โปรตีน", tot.p, t.protein, "var(--p)")}${macroBar("ไขมัน", tot.f, t.fat, "var(--f)")}${macroBar("คาร์บ", tot.c, t.carb, "var(--c)")}${leftHint(tot, t)}
       <div class="muted small" style="margin-top:8px">${extrasLine(tot)}</div></div>`;
+    if (isToday) h += weightRangeHtml(state.date);
   }
   h += `<div class="card" id="coach">${coachDayHtml(state.date)}</div>`;
   if (hasData(state.date)) h += `<button class="btn block" data-act="share" style="margin-bottom:14px">📤 แชร์สรุปวันนี้ (LINE / คัดลอก)</button>`;
@@ -1137,7 +1165,7 @@ state.chatDraft = ""; state.chatBusy = false;
 const CHAT_SCHEMA = { type: "OBJECT", properties: { answer: S }, required: ["answer"] };
 const CHAT_CHIPS = ["มื้อถัดไปควรกินอะไร", "วันนี้โปรตีนยังขาดเท่าไหร่", "ข้าวกินได้กี่ทัพพี", "เมนูเซเว่นโปรตีนสูง แคลต่ำ", "กินบุฟเฟต์ยังไงไม่พัง", "ควรเล่นเวทกี่วันต่อสัปดาห์"];
 function chatContext() {
-  const d = dateKey(), t = dayTotals(d), g = compute(state.profile), pg = portionGuide(g), es = bodyEntries().filter(e => e.w > 0);
+  const d = dateKey(), t = dayTotals(d), g = dayTarget(d), pg = portionGuide(g), es = bodyEntries().filter(e => e.w > 0);
   const meals = (state.log[d] || []).slice().sort(byTime).map(m => { const mt = mealTotals(m); return `- ${m.time || "?"} ${mealName(m)} → ${r0(mt.kcal)} kcal, P ${r0(mt.p)} g, F ${r0(mt.f)} g, C ${r0(mt.c)} g`; });
   const exs = (state.ex[d] || []).map(x => `- ${(EXTYPE[x.type] || EXTYPE.other)[1]} ${x.name || ""} ${r0(num(x.minutes))} นาที`);
   const prev = []; for (let i = 1; i <= 7; i++) prev.push(shiftDate(d, -i));
@@ -1149,10 +1177,12 @@ function chatContext() {
     ...coachWho(),
     pg ? `แนวทางที่แอปแสดงให้ผู้ใช้ (ใช้ให้สอดคล้องกัน): ข้าวสวย ${pg.riceServ} ทัพพี/วัน (≈${pg.riceG} g, มื้อหลักละ ~${pg.riceMeal} ทัพพี, 1 ทัพพี ≈ 60 g ≈ คาร์บ 18 g), เนื้อสัตว์ไม่ติดมันสุก ~${pg.meatG} g/วัน, ผัก ≥${pg.veg} ทัพพี, ผลไม้ ${pg.fruit} ส่วน, น้ำมัน ≤${pg.oilTsp} ช้อนชา` : "",
     `วันนี้ ${fmtDate(d)} เวลา ${timeNow()}: กินไป ${r0(t.kcal)} kcal, โปรตีน ${r0(t.p)} g, ไขมัน ${r0(t.f)} g, คาร์บ ${r0(t.c)} g` + (g ? ` (เหลือ ${r0(g.kcal - t.kcal)} kcal, โปรตีนเหลือ ${r0(g.protein - t.p)} g, คาร์บเหลือ ${r0(g.carb - t.c)} g)` : ""),
+    g && g.dayType ? `วันนี้เป็น${g.dayType === "train" ? "วันเวท (ข้าวเพิ่ม 2 ทัพพี)" : "วันพัก (ข้าวลด 2 ทัพพี)"} · แผนเวทในแอป: จ. วัน A อก/หลัง/ขา, พ. วัน B หลัง/ไหล่/ขาหลัง, ศ. วัน C อก/ขา/แขน, ส. วัน D ไหล่/แขน (เสริม) แล้วเดินชัน 12% 4 km/h 25 นาทีหลังเวท · ยิมคอนโดมีดัมเบล ม้านั่ง เครื่องอก บาร์ดึงข้อ เครื่องขา ลู่วิ่ง` : "",
     "มื้อวันนี้:", meals.length ? meals.join("\n") : "- ยังไม่บันทึก",
     "ออกกำลังกายวันนี้:", exs.length ? exs.join("\n") : "- ยังไม่มี",
     pl.length ? `7 วันก่อน: บันทึก ${pl.length} วัน เฉลี่ย ${r0(pt.kcal / pl.length)} kcal, โปรตีน ${r0(pt.p / pl.length)} g/วัน` : "",
     es.length ? `น้ำหนักล่าสุด ${es[es.length - 1].w} kg (${fmtShort(es[es.length - 1].d)})` + (es.length > 1 ? `, เริ่มต้น ${es[0].w} kg (${fmtShort(es[0].d)})` : "") : "",
+    (() => { const x = weightRangeInfo(d); return x ? `ผู้ใช้อยากคงน้ำหนักในช่วง ${x.r.min}–${x.r.max} kg (ลดไขมันพร้อมเพิ่มกล้าม ให้ดูตัวใหญ่)` + (x.cur ? ` · เฉลี่ย 7 วัน ${x.avg} kg${x.tr != null ? ` (เปลี่ยน ${x.tr} kg จากสัปดาห์ก่อน)` : ""}` : "") : ""; })(),
     COACH_NOTE
   ].filter(Boolean).join("\n");
 }
@@ -1226,6 +1256,10 @@ function renderProfile() {
       ${f("weight", "น้ำหนัก (kg)", "number", 'step="0.1" min="30" max="300"')}
       ${f("bf", "%FAT ปัจจุบัน", "number", 'step="0.1" min="3" max="60"')}
       ${f("targetBf", "%FAT เป้าหมาย", "number", 'step="0.1" min="3" max="60"')}
+    </div>
+    <div class="grid2">
+      ${f("wMin", "ช่วงน้ำหนักเป้าหมาย ต่ำสุด (kg)", "number", 'step="0.5" min="30" max="300" placeholder="เช่น 75"')}
+      ${f("wMax", "สูงสุด (kg)", "number", 'step="0.5" min="30" max="300" placeholder="เช่น 78"')}
     </div>
     <div class="muted small" style="margin-bottom:10px">น้ำหนักและ %FAT จะอัปเดตเองเมื่อบันทึกค่าใหม่ที่ ＋ → น้ำหนัก / %FAT</div>
     <label class="fld">ระดับกิจกรรม<select data-f="activity">${ACTIVITY.map(([v, l]) => `<option value="${v}" ${num(p.activity) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -1381,9 +1415,206 @@ function autoModels() {   // โหลดรายชื่อโมเดลใ
   }).catch(() => {}).finally(() => { modelsLoading = false; });
 }
 
+/* ============ workout plan + carb cycling ============ */
+// ท่าทาง: [หัว, ไหล่, ศอก, มือ, สะโพก, เข่า, เท้า] (x,y) ใน viewBox 0 -12 120 112 · side = มองด้านข้าง (หันขวา), front = มองด้านหน้า (สะท้อนซ้าย-ขวา)
+const BENCH_FLAT = '<rect x="22" y="71" width="58" height="4" rx="2"/><line x1="30" y1="75" x2="30" y2="92"/><line x1="72" y1="75" x2="72" y2="92"/>';
+const SEAT_SIDE = '<rect x="38" y="24" width="4" height="40" rx="2"/><rect x="40" y="63" width="28" height="4" rx="2"/><line x1="52" y1="67" x2="52" y2="92"/>';
+const SEAT_FRONT = '<rect x="44" y="63" width="32" height="5" rx="2"/><line x1="48" y1="68" x2="48" y2="92"/><line x1="72" y1="68" x2="72" y2="92"/>';
+const POSES = {
+  curl: { m: "side", db: 1, hi: ["upper"], A: [60,16,60,27,63,41,65,55,60,56,61,74,60,92], B: [60,16,60,27,63,41,72,32,60,56,61,74,60,92] },
+  latraise: { m: "front", db: 1, hi: ["upper"], A: [60,16,68,27,70,41,71,54,65,56,66,74,67,92], B: [60,16,68,27,81,29,94,29,65,56,66,74,67,92] },
+  shpress: { m: "front", db: 1, hi: ["upper"], prop: SEAT_FRONT, A: [60,22,68,33,81,38,81,25,65,62,72,66,73,90], B: [60,22,68,33,75,20,73,6,65,62,72,66,73,90] },
+  pecfly: { m: "front", h: 1, hi: ["upper"], prop: SEAT_FRONT, A: [60,22,68,33,82,33,95,30,65,62,72,66,73,90], B: [60,22,68,33,77,37,64,37,65,62,72,66,73,90] },
+  reardelt: { m: "side", db: 1, hi: ["upper"], A: [83,34,75,40,75,53,76,65,54,56,58,74,57,92], B: [83,34,75,40,77,36,78,31,54,56,58,74,57,92] },
+  dbrow: { m: "side", db: 1, hi: ["upper", "torso"], prop: '<rect x="84" y="66" width="30" height="4" rx="2"/><line x1="90" y1="70" x2="90" y2="92"/><line x1="108" y1="70" x2="108" y2="92"/>', A: [84,44,76,48,77,61,77,74,48,52,50,72,50,92], B: [84,44,76,48,64,40,65,53,48,52,50,72,50,92] },
+  csrow: { m: "side", db: 1, hi: ["upper", "torso"], prop: '<line x1="46" y1="69" x2="76" y2="51" stroke-width="5"/><line x1="56" y1="64" x2="56" y2="92"/>', A: [80,40,72,46,73,60,74,73,48,62,44,78,38,92], B: [80,40,72,46,59,52,60,65,48,62,44,78,38,92] },
+  chestpress: { m: "side", h: 1, hi: ["upper"], prop: SEAT_SIDE, A: [46,20,46,31,34,38,47,36,46,62,66,62,66,90], B: [46,20,46,31,60,33,74,33,46,62,66,62,66,90] },
+  dbbench: { m: "side", db: 1, hi: ["upper"], prop: BENCH_FLAT, A: [26,64,36,68,42,78,41,64,68,68,83,64,88,92], B: [26,64,36,68,38,54,37,41,68,68,83,64,88,92] },
+  inclinepress: { m: "side", db: 1, hi: ["upper"], prop: '<line x1="66" y1="74" x2="38" y2="44" stroke-width="5"/><line x1="62" y1="74" x2="62" y2="92"/>', A: [38,42,44,50,40,63,46,51,62,70,78,68,82,92], B: [38,42,44,50,52,38,58,26,62,70,78,68,82,92] },
+  pushup: { m: "side", hi: ["upper", "torso"], A: [88,76,80,81,70,79,80,91,50,83,34,87,18,91], B: [88,57,80,62,80,76,80,91,50,72,34,82,18,91] },
+  plank: { m: "side", hi: ["torso"], A: [88,70,80,76,80,90,94,90,50,78,34,84,18,90], B: [88,70,80,76,80,90,94,90,50,77,34,84,18,90] },
+  pullup: { m: "front", hi: ["upper", "torso"], prop: '<line x1="34" y1="-2" x2="86" y2="-2" stroke-width="3"/>', floor: 0, A: [60,14,67,24,74,12,72,-2,64,54,64,70,60,84], B: [60,-6,67,4,80,8,72,-2,64,34,64,50,60,64] },
+  goblet: { m: "side", db: 1, hi: ["thigh"], A: [60,16,60,27,63,39,66,31,60,56,61,74,60,92], B: [68,34,66,45,70,56,72,48,46,66,66,72,60,92] },
+  legpress: { m: "side", pl: 1, hi: ["thigh"], prop: '<line x1="18" y1="38" x2="36" y2="76" stroke-width="5"/><line x1="36" y1="76" x2="52" y2="76" stroke-width="5"/><line x1="44" y1="78" x2="44" y2="92"/>', A: [22,40,26,50,34,62,42,70,40,72,52,56,68,64], B: [22,40,26,50,34,62,42,70,40,72,58,63,77,58] },
+  legext: { m: "side", roll: 1, hi: ["thigh"], prop: SEAT_SIDE.replace('x="40" y="63" width="28"', 'x="40" y="63" width="30"'), A: [48,22,48,33,52,47,56,60,48,62,68,62,70,86], B: [48,22,48,33,52,47,56,60,48,62,68,62,90,58] },
+  legcurl: { m: "side", roll: 1, hi: ["thigh"], prop: '<rect x="12" y="82" width="80" height="4" rx="2"/><line x1="20" y1="86" x2="20" y2="92"/><line x1="84" y1="86" x2="84" y2="92"/>', A: [18,74,28,78,22,86,14,84,60,78,80,78,100,78], B: [18,74,28,78,22,86,14,84,60,78,80,78,84,58] },
+  rdl: { m: "side", db: 1, hi: ["thigh", "torso"], A: [60,16,60,27,63,41,65,55,59,56,60,74,60,92], B: [80,34,72,40,73,54,73,67,47,54,55,73,60,92] },
+  ohtri: { m: "side", db: 1, hi: ["upper"], A: [58,17,60,27,65,13,53,21,60,56,61,74,60,92], B: [58,17,60,27,65,13,67,-1,60,56,61,74,60,92] },
+  kneeraise: { m: "side", hi: ["torso"], prop: '<circle cx="61" cy="-4" r="2.5"/><line x1="40" y1="-4" x2="80" y2="-4" stroke-width="2"/>', floor: 0, A: [60,12,60,22,63,8,61,-4,60,50,60,68,60,86], B: [60,12,60,22,63,8,61,-4,61,50,76,40,78,58] },
+  walk: { m: "side", alt: 1, hi: ["thigh"], floor: 0, prop: '<line x1="22" y1="95" x2="102" y2="86" stroke-width="4"/><line x1="98" y1="87" x2="100" y2="50"/><line x1="100" y1="50" x2="86" y2="48"/>', A: [64,16,63,27,58,40,63,51,60,56,67,73,70,89], B: [64,16,63,27,68,40,74,48,60,56,54,73,48,92] }
+};
+const EXDB = {
+  chestpress: { n: "Chest Press (เครื่องดันอก)", en: "machine chest press", mus: "อก · หน้าไหล่ · หลังแขน", c: ["ปรับเบาะให้ด้ามจับอยู่ระดับกลางอก", "ล็อคสะบักไว้: บีบสะบักชิดกันและกดลง หลังแนบพนักตลอด", "ดันออกจนแขนเกือบตึง แต่ไม่ล็อคศอก ผ่อนกลับช้า 2–3 วิ"], alt: "Dumbbell Bench Press" },
+  pullup: { n: "Pull-up (ดึงข้อ)", en: "pull up proper form", mus: "หลังกว้าง (ปีก) · ต้นแขนหน้า", c: ["จับกว้างกว่าไหล่เล็กน้อย เริ่มจากห้อยแขนตึง", "ดึงสะบักลงก่อน แล้วดึงอกขึ้นหาบาร์ ศอกชี้ลงพื้น", "ยังทำไม่ได้: กระโดดขึ้นแล้วลงช้า 4–5 วิ (negative) หรือใช้ยางยืดช่วย"], alt: "ยางยืดช่วยดึงข้อ หรือ Negative pull-up" },
+  legpress: { n: "Leg Press (เครื่องดันขา)", en: "leg press form", mus: "ต้นขาหน้า · ก้น", c: ["วางเท้ากว้างเท่าไหล่ กลางแผ่น", "หลังล่างและก้นแนบเบาะตลอด ห้ามก้นยก", "ดันจนขาเกือบตึง ห้ามล็อคเข่า เข่าชี้ทางเดียวกับปลายเท้า"], alt: "Goblet Squat" },
+  legext: { n: "Leg Extension (เตะขา)", en: "leg extension form", mus: "ต้นขาหน้า", c: ["ข้อเข่าตรงกับแกนหมุนของเครื่อง", "เตะขึ้นจนขาตึง เกร็งค้างไว้ 1 วิ", "ลงช้า 2–3 วิ ไม่ปล่อยให้น้ำหนักกระแทก"], alt: "Goblet Squat แบบช้า" },
+  legcurl: { n: "Leg Curl (พับขา)", en: "lying leg curl form", mus: "ต้นขาหลัง", c: ["สะโพกแนบเบาะตลอด ห้ามยกก้น", "พับส้นเท้าเข้าหาก้นให้สุด เกร็ง 1 วิ", "ปล่อยกลับช้า 3 วิ (ถ้าเป็นเครื่องนั่งก็ใช้หลักเดียวกัน)"], alt: "Dumbbell Romanian Deadlift" },
+  goblet: { n: "Goblet Squat (สควอทถือดัมเบล)", en: "goblet squat form", mus: "ต้นขา · ก้น · แกนกลาง", c: ["ถือดัมเบลแนบอก ยืนกว้างกว่าไหล่เล็กน้อย", "อกตั้ง หลังตรง นั่งลงระหว่างเข่า เข่าชี้ตามปลายเท้า", "ลงจนต้นขาขนานพื้น แล้วดันส้นเท้าขึ้น"], alt: "Leg Press" },
+  rdl: { n: "Dumbbell Romanian Deadlift", en: "dumbbell romanian deadlift form", mus: "ต้นขาหลัง · ก้น · หลังล่าง", c: ["เข่างอเล็กน้อยและล็อคมุมไว้ ไม่ย่อเพิ่ม", "ดันก้นถอยหลัง ดัมเบลเลื่อนแนบขาลงถึงใต้เข่า", "หลังตรงตลอด ห้ามหลังงอ รู้สึกตึงต้นขาหลังแล้วบีบก้นขึ้น"], alt: "Leg Curl" },
+  dbbench: { n: "Dumbbell Bench Press", en: "dumbbell bench press form", mus: "อก · หน้าไหล่ · หลังแขน", c: ["นอนราบ เท้าวางพื้นแน่น บีบสะบักชิดกัน", "ลดดัมเบลลงข้างอก ศอกทำมุม ~45° กับลำตัว (ไม่กางตั้งฉาก)", "ดันขึ้นแนวตรงเหนืออก ไม่ต้องให้ดัมเบลชนกัน"], alt: "Chest Press" },
+  inclinepress: { n: "Incline Dumbbell Press (ม้านั่งเอียง)", en: "incline dumbbell press form", mus: "อกบน · หน้าไหล่", c: ["ปรับม้านั่งเอียง 30–45°", "บีบสะบัก อกยกขึ้น ลดดัมเบลลงข้างอกบน", "ดันขึ้นเหนือหน้าอก ผ่อนลงช้า 2–3 วิ"], alt: "Push-up เท้าวางบนม้านั่ง" },
+  pecfly: { n: "Pec Fly (เครื่องหนีบอก)", en: "pec deck fly form", mus: "อก (ด้านใน)", c: ["ศอกงอเล็กน้อย และล็อคมุมนั้นตลอดท่า", "หนีบเข้าหากันด้วยอก ไม่ใช่ด้วยแขน เกร็ง 1 วิ", "เปิดกลับช้าๆ จนรู้สึกอกยืด ไม่เกินแนวไหล่"], alt: "Dumbbell Fly บนม้านั่ง" },
+  dbrow: { n: "One-arm Dumbbell Row (โรว์แขนเดียว)", en: "one arm dumbbell row form", mus: "หลังกว้าง · หลังกลาง · ต้นแขนหน้า", c: ["มือและเข่าข้างหนึ่งวางบนม้านั่ง หลังตรงขนานพื้น", "ดึงศอกไปทางสะโพก (ไม่ใช่ดึงขึ้นหาหู)", "บีบสะบักค้าง 1 วิ ลดลงจนแขนตึงและรู้สึกปีกยืด"], alt: "Chest-supported Row" },
+  csrow: { n: "Chest-supported Row (โรว์นอนคว่ำม้านั่งเอียง)", en: "chest supported dumbbell row form", mus: "หลังกลาง · หลังไหล่", c: ["ปรับม้านั่ง ~30° นอนคว่ำ อกแนบเบาะ", "ดึงศอกขึ้นไปด้านหลัง บีบสะบักชิดกัน", "อกห้ามยกจากเบาะ ไม่ต้องเหวี่ยงตัว"], alt: "One-arm Dumbbell Row" },
+  shpress: { n: "Seated Dumbbell Shoulder Press", en: "seated dumbbell shoulder press form", mus: "ไหล่ (หน้า-ข้าง) · หลังแขน", c: ["นั่งพนักตั้ง ~80–90° หลังแนบพนัก", "เริ่มที่ระดับหู ศอกอยู่หน้าลำตัวเล็กน้อย", "ดันขึ้นจนเกือบตึง ห้ามแอ่นหลัง เกร็งท้องไว้"], alt: "Push-up แบบ Pike" },
+  latraise: { n: "Lateral Raise (ยกดัมเบลด้านข้าง)", en: "dumbbell lateral raise form", mus: "ไหล่ข้าง (ท่าหลักที่ทำให้ดูบึก)", c: ["ศอกงอเล็กน้อย ยกออกด้านข้างถึงระดับไหล่", "นำด้วยศอก นิ้วก้อยไม่สูงกว่านิ้วโป้ง ไม่ยักไหล่", "ใช้น้ำหนักเบาและคุมช้า ห้ามเหวี่ยงตัว"], alt: "ใช้ยางยืดแทนได้" },
+  reardelt: { n: "Rear Delt Fly (ก้มกางแขน)", en: "bent over rear delt fly form", mus: "หลังไหล่ · หลังบน", c: ["ก้มตัว ~45–60° หลังตรง เข่างอเล็กน้อย", "กางแขนออกด้านข้าง ศอกงอเล็กน้อยคงที่", "บีบหลังไหล่ ไม่ใช้แรงเหวี่ยง น้ำหนักเบาๆ"], alt: "Face pull ด้วยยางยืด" },
+  pushup: { n: "Push-up (วิดพื้น)", en: "push up proper form", mus: "อก · หลังแขน · แกนกลาง", c: ["มือกว้างกว่าไหล่เล็กน้อย ลำตัวตรงตั้งแต่หัวถึงส้นเท้า", "ล็อคแกนกลาง: เกร็งท้องและก้น ห้ามสะโพกตกหรือโด่ง", "ลงจนอกเกือบแตะพื้น ศอก ~45° กับลำตัว"], alt: "วางมือบนม้านั่ง (ง่ายขึ้น)" },
+  curl: { n: "Dumbbell Curl / Hammer Curl", en: "dumbbell hammer curl form", mus: "ต้นแขนหน้า · แขนท่อนล่าง", c: ["ศอกแนบลำตัว ล็อคไว้ ไม่ขยับไปหน้า", "ยกขึ้นโดยไม่เหวี่ยงตัว บีบต้นแขนค้าง 1 วิ", "ลงช้า 2–3 วิ จนแขนเกือบตึง (Hammer = หันฝ่ามือเข้าหากัน)"], alt: "ยางยืด Curl" },
+  ohtri: { n: "Overhead Triceps Extension", en: "overhead dumbbell triceps extension form", mus: "หลังแขน (ทำให้แขนดูใหญ่)", c: ["ถือดัมเบล 1 ลูกสองมือ ยกเหนือศีรษะ", "ศอกชี้ขึ้นเพดาน ชิดหู ล็อคต้นแขนนิ่ง", "ลดดัมเบลลงหลังศีรษะจนรู้สึกยืด แล้วเหยียดขึ้น"], alt: "Bench Dip" },
+  plank: { n: "Plank", en: "plank proper form", mus: "แกนกลาง · หน้าท้อง", c: ["ศอกอยู่ใต้ไหล่ ลำตัวตรงเป็นเส้นเดียว", "เกร็งท้องเหมือนจะโดนต่อย และบีบก้น", "หายใจปกติ ห้ามสะโพกตกหรือโด่ง"], alt: "" },
+  kneeraise: { n: "Hanging Knee Raise (ห้อยยกเข่า)", en: "hanging knee raise form", mus: "หน้าท้อง (ล่าง)", c: ["ห้อยจากบาร์ดึงข้อ ไหล่ดึงลงเล็กน้อย", "ม้วนสะโพกยกเข่าขึ้นหาอก ไม่เหวี่ยงตัว", "ลงช้า 2–3 วิ"], alt: "Lying Leg Raise บนพื้น" },
+  walk: { n: "เดินชัน (Incline Walk)", en: "incline treadmill walk", mus: "เผาไขมัน · ก้น · น่อง", c: ["ความชัน 12% ความเร็ว 4 km/h", "ไม่จับราว ถ้าจำเป็นให้จับเบาๆ เพื่อทรงตัว", "หายใจแรงขึ้นแต่ยังพูดเป็นประโยคได้"], alt: "" }
+};
+const WPLAN = {
+  A: { t: "อก + หลังกว้าง + ขา", wd: 1, x: [["chestpress", "4 × 8–12", "2 นาที"], ["pullup", "4 × 5–10", "2 นาที"], ["legpress", "4 × 10–12", "2 นาที"], ["inclinepress", "3 × 8–12", "90 วิ"], ["legcurl", "3 × 12–15", "60 วิ"], ["latraise", "3 × 12–15", "60 วิ"], ["plank", "3 × 40–60 วิ", "45 วิ"]] },
+  B: { t: "หลัง + ไหล่ + ก้น/ขาหลัง", wd: 3, x: [["dbrow", "4 × 8–12 /ข้าง", "90 วิ"], ["shpress", "4 × 8–12", "2 นาที"], ["rdl", "3 × 10–12", "2 นาที"], ["goblet", "3 × 10–15", "90 วิ"], ["pecfly", "3 × 12–15", "60 วิ"], ["curl", "3 × 10–12", "60 วิ"]] },
+  C: { t: "อก + ขา + แขน + ท้อง", wd: 5, x: [["dbbench", "4 × 8–12", "2 นาที"], ["csrow", "3 × 10–12", "90 วิ"], ["legext", "3 × 12–15", "60 วิ"], ["legcurl", "3 × 12–15", "60 วิ"], ["latraise", "3 × 15–20", "60 วิ"], ["ohtri", "3 × 10–12", "60 วิ"], ["kneeraise", "3 × 10–15", "60 วิ"]] },
+  D: { t: "ไหล่ + แขน ให้ดูบึก (เสริม)", wd: 6, opt: 1, x: [["shpress", "3 × 10–12", "90 วิ"], ["latraise", "4 × 15–20", "45 วิ"], ["reardelt", "3 × 15", "45 วิ"], ["pushup", "3 × เกือบหมดแรง", "90 วิ"], ["curl", "3 × 12 (Hammer)", "60 วิ"], ["ohtri", "3 × 12", "60 วิ"]] }
+};
+const CARB_STEP = 36;   // 2 ทัพพี (ข้าว 1 ทัพพี ≈ คาร์บ 18 g)
+function planDayFor(date) { const wd = parseKey(date).getDay(); return Object.keys(WPLAN).find(k => WPLAN[k].wd === wd) || ""; }
+function isTrainDay(date) {
+  const o = state.days[date]; if (o === "train" || o === "rest") return o === "train";
+  if ((state.ex[date] || []).some(e => e.type === "weights")) return true;
+  const k = planDayFor(date); return !!k && !WPLAN[k].opt;
+}
+function dayTarget(date) {
+  const g = compute(state.profile); if (!g || state.settings.carbCycle === false) return g;
+  const tr = isTrainDay(date), dc = tr ? CARB_STEP : -Math.min(CARB_STEP, g.carb);
+  return Object.assign({}, g, { carb: g.carb + dc, kcal: g.kcal + dc * 4, dayType: tr ? "train" : "rest", carbDelta: dc });
+}
+function dayTypeHtml(date, t) {
+  if (!t || !t.dayType) return "";
+  const tr = t.dayType === "train";
+  return `<div class="seg" role="group" aria-label="ประเภทวัน"><button class="${tr ? "on" : ""}" data-act="daytype" data-v="train">🏋️ วันเวท</button><button class="${tr ? "" : "on"}" data-act="daytype" data-v="rest">😌 วันพัก</button></div>
+    <div class="muted small" style="margin:-4px 0 8px">${tr ? `วันเวท: ข้าว <b>+${half(t.carbDelta / 18)} ทัพพี</b> (กินมื้อก่อน/หลังเวท)` : `วันพัก: ข้าว <b>−${half(-t.carbDelta / 18)} ทัพพี</b> เติมผักแทน`} · เฉลี่ยทั้งสัปดาห์ยังตามเป้า</div>`;
+}
+/* ---- ช่วงน้ำหนักเป้าหมาย (ค่าเฉลี่ย 7 วัน) ---- */
+function wRange() { let a = num(state.profile.wMin), b = num(state.profile.wMax); if (!(a > 0 && b > 0)) return null; if (a > b) [a, b] = [b, a]; return { min: a, max: b }; }
+function weekAvgW(end, back) {   // เฉลี่ยน้ำหนักช่วง 7 วันที่จบที่ end − back วัน
+  const from = shiftDate(end, -(back + 6)), to = shiftDate(end, -back);
+  const xs = bodyEntries().filter(e => e.w > 0 && e.d >= from && e.d <= to).map(e => e.w);
+  return xs.length ? { avg: xs.reduce((a, b) => a + b, 0) / xs.length, n: xs.length } : null;
+}
+function weightRangeInfo(date) {
+  const r = wRange(); if (!r) return null;
+  const cur = weekAvgW(date, 0), prev = weekAvgW(date, 7);
+  if (!cur) return { r, cur: null };
+  const avg = r1(cur.avg), tr = prev ? r1(cur.avg - prev.avg) : null;
+  let warn = true, msg;
+  if (avg < r.min) msg = `ต่ำกว่าช่วง ${r1(r.min - avg)} kg → <b>เพิ่มข้าววันละ 2 ทัพพี</b> (+~150 kcal) ทุกวัน แล้วดูค่าเฉลี่ยสัปดาห์หน้า`;
+  else if (avg > r.max) msg = `เกินช่วง ${r1(avg - r.max)} kg → ถ้ารอบเอวไม่ลดด้วย <b>ลดข้าววันละ 2 ทัพพี</b> หรือน้ำมัน 3–4 ช้อนชา (−~150 kcal)`;
+  else if (tr != null && tr <= -0.4 && avg - r.min < 1) msg = `ยังอยู่ในช่วง แต่ลงเร็ว (${tr} kg/สัปดาห์) ใกล้ขอบล่าง → <b>เพิ่มข้าววันละ 1 ทัพพี</b> กันหลุดช่วง`;
+  else if (tr != null && tr >= 0.4 && r.max - avg < 1) msg = `ยังอยู่ในช่วง แต่ขึ้นเร็ว (+${tr} kg/สัปดาห์) ใกล้ขอบบน → <b>ลดข้าววันละ 1 ทัพพี</b> หรือสั่ง "น้ำมันน้อย"`;
+  else { warn = false; msg = `✅ อยู่ในช่วง ทำแบบเดิมต่อ · ถ้ารอบเอวค่อยๆ ลด แปลว่าไขมันลดและกล้ามเพิ่ม`; }
+  return { r, cur, avg, tr, warn, msg };
+}
+function weightRangeHtml(date) {
+  const x = weightRangeInfo(date); if (!x) return "";
+  const head = `<b>⚖️ ช่วงน้ำหนักเป้าหมาย ${x.r.min}–${x.r.max} kg</b>`;
+  if (!x.cur) return `<div class="notice small">${head}<br><span class="muted">7 วันนี้ยังไม่มีน้ำหนัก · ชั่งตอนเช้าหลังเข้าห้องน้ำ 2–3 ครั้ง/สัปดาห์ แล้วบันทึกที่ ＋ → น้ำหนัก / %FAT</span></div>`;
+  const arrow = x.tr == null ? "" : ` · ${x.tr < 0 ? "▼" : x.tr > 0 ? "▲" : "●"} ${x.tr > 0 ? "+" : ""}${x.tr} kg จากสัปดาห์ก่อน`;
+  return `<div class="notice small ${x.warn ? "warn" : ""}">${head}<br>เฉลี่ย 7 วัน <b>${x.avg} kg</b> (ชั่ง ${x.cur.n} ครั้ง)${arrow}<br>${x.msg}
+    <div class="muted" style="margin-top:4px">ดูค่าเฉลี่ยรายสัปดาห์ ไม่ใช่วันเดียว · น้ำหนักแกว่งวันละ 0.5–1.5 kg จากน้ำและคาร์บเป็นเรื่องปกติ</div></div>`;
+}
+/* ---- การ์ตูนท่าเวท (SVG + SMIL ไม่ใช้สคริปต์) ---- */
+const ANIM = 'dur="2.8s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines=".45 0 .55 1;.45 0 .55 1"';
+const anV = (attr, a, b) => a === b ? "" : `<animate attributeName="${attr}" values="${a};${b};${a}" ${ANIM}/>`;
+function figLine(a1, b1, a2, b2, cls) {
+  return `<line class="${cls}" x1="${a1[0]}" y1="${a1[1]}" x2="${a2[0]}" y2="${a2[1]}">${anV("x1", a1[0], b1[0])}${anV("y1", a1[1], b1[1])}${anV("x2", a2[0], b2[0])}${anV("y2", a2[1], b2[1])}</line>`;
+}
+function figAttach(a, b, shape) {
+  const mv = a[0] === b[0] && a[1] === b[1] ? "" : `<animateTransform attributeName="transform" type="translate" values="${a[0]} ${a[1]};${b[0]} ${b[1]};${a[0]} ${a[1]}" ${ANIM}/>`;
+  return `<g transform="translate(${a[0]} ${a[1]})">${mv}${shape}</g>`;
+}
+const SH_DB = '<g class="pr2"><rect x="-6" y="-1.4" width="12" height="2.8" rx="1"/><rect x="-7.5" y="-4" width="3" height="8" rx="1"/><rect x="4.5" y="-4" width="3" height="8" rx="1"/></g>';
+const SH_H = '<circle class="pr2" r="2.6"/>', SH_ROLL = '<circle class="pr2" r="3.6"/>', SH_PL = '<rect class="pr2" x="-2" y="-11" width="4" height="22" rx="1.5" transform="rotate(-20)"/>';
+function exSvg(key) {
+  const p = POSES[key]; if (!p) return "";
+  const pt = (arr, i) => [arr[i * 2], arr[i * 2 + 1]], A = i => pt(p.A, i), B = i => pt(p.B, i), mir = q => [120 - q[0], q[1]];
+  const hi = s => (p.hi || []).includes(s) ? "hi" : "";
+  let body = "", back = "";
+  const seg = (i, j, name, fa, fb, extra) => figLine(fa(i), fb(i), fa(j), fb(j), (hi(name) + " " + (extra || "")).trim());
+  const sets = [[1, 2, "upper"], [2, 3, "fore"], [4, 5, "thigh"], [5, 6, "shin"]];
+  if (p.m === "front") {
+    const ma = i => mir(A(i)), mb = i => mir(B(i)), c = (f, i) => [60, f(i)[1]];
+    body += figLine(c(A, 1), c(B, 1), c(A, 4), c(B, 4), hi("torso"));
+    body += figLine(A(0), B(0), c(A, 1), c(B, 1), "");
+    body += figLine(ma(1), mb(1), A(1), B(1), ""); body += figLine(ma(4), mb(4), A(4), B(4), "");
+    sets.forEach(([i, j, n]) => { body += seg(i, j, n, A, B) + seg(i, j, n, ma, mb); });
+    if (p.db) body += figAttach(A(3), B(3), SH_DB) + figAttach(ma(3), mb(3), SH_DB);
+    if (p.h) body += figAttach(A(3), B(3), SH_H) + figAttach(ma(3), mb(3), SH_H);
+  } else {
+    if (p.alt) sets.forEach(([i, j, n]) => { back += seg(i, j, n, B, A, "alt"); });
+    body += figLine(A(0), B(0), A(1), B(1), "") + figLine(A(1), B(1), A(4), B(4), hi("torso"));
+    sets.forEach(([i, j, n]) => { body += seg(i, j, n, A, B); });
+    if (p.db) body += figAttach(A(3), B(3), SH_DB);
+    if (p.h) body += figAttach(A(3), B(3), SH_H);
+    if (p.roll) body += figAttach(A(6), B(6), SH_ROLL);
+    if (p.pl) body += figAttach(A(6), B(6), SH_PL);
+  }
+  const h0 = A(0), h1 = B(0);
+  const head = `<circle class="hd" cx="${h0[0]}" cy="${h0[1]}" r="6">${anV("cx", h0[0], h1[0])}${anV("cy", h0[1], h1[1])}</circle>`;
+  return `<svg class="fig" viewBox="0 -12 120 112" role="img" aria-label="ภาพการ์ตูนท่า ${esc(EXDB[key] ? EXDB[key].n : key)}">
+    ${p.floor === 0 ? "" : '<line class="fl" x1="4" y1="93" x2="116" y2="93"/>'}<g class="pr">${p.prop || ""}</g>${back}${body}${head}</svg>`;
+}
+function exCardHtml(row, i) {
+  const [key, sets, rest] = row, x = EXDB[key];
+  const yt = "https://www.youtube.com/results?search_query=" + encodeURIComponent(x.en);
+  return `<div class="card exc"><div class="exfig">${exSvg(key)}</div><div class="grow">
+    <b>${i + 1}. ${esc(x.n)}</b><div class="chips"><span class="chip"><b>${esc(sets)}</b></span><span class="chip">พัก ${esc(rest)}</span></div>
+    <div class="muted small" style="margin-top:4px">💪 ${esc(x.mus)}</div>
+    <ul class="eq" style="margin:6px 0">${x.c.map(c => `<li>${esc(c)}</li>`).join("")}</ul>
+    ${x.alt ? `<div class="muted small">🔁 แทนได้ด้วย: ${esc(x.alt)}</div>` : ""}
+    <a class="btn small" style="display:inline-flex;align-items:center;margin-top:6px;text-decoration:none;color:var(--text)" href="${yt}" target="_blank" rel="noopener noreferrer">▶️ ดูคลิปจริง (YouTube)</a></div></div>`;
+}
+function renderWorkout() {
+  const today = dateKey(), sel = state.wday || planDayFor(today) || "rest", t = compute(state.profile), cyc = state.settings.carbCycle !== false;
+  let h = `<h1>🏋️ แผนเวท 3 + 1 วัน</h1><p class="muted small" style="margin:-4px 0 10px">หลังเลิกงาน ~75–90 นาที · ยิมคอนโด (ดัมเบล ม้านั่ง เครื่องอก บาร์ดึงข้อ เครื่องขา ลู่วิ่ง)</p>
+    <div class="chips2">${Object.keys(WPLAN).map(k => `<button class="${sel === k ? "on" : ""}" data-act="wday" data-k="${k}">${DAYS_S[WPLAN[k].wd]}. วัน ${k}${WPLAN[k].opt ? " (เสริม)" : ""}</button>`).join("")}<button class="${sel === "rest" ? "on" : ""}" data-act="wday" data-k="rest">วันพัก</button></div>`;
+  if (sel === "rest") {
+    h += `<div class="card"><h2 style="margin-top:0">😌 วันพัก (อ. พฤ. อา.${WPLAN.D.opt ? " และเสาร์ถ้าไม่เล่นวัน D" : ""})</h2><ul class="eq">
+      <li>เดิน 8,000–10,000 ก้าว หรือเดินชัน 12% / 4 km/h 30–40 นาที (ไม่บังคับ)</li><li>ยืดเหยียด 10 นาที โดยเฉพาะอก สะโพก ต้นขาหลัง</li>
+      <li>โปรตีนยังต้องถึงเป้าเท่าวันเวท · ข้าวลด 2 ทัพพี เติมผักแทน</li><li>นอน 7–9 ชั่วโมง กล้ามเนื้อซ่อมแซมตอนนอน</li></ul>${exCardHtml(["walk", "30–40 นาที", "—"], 0)}</div>`;
+  } else {
+    const P = WPLAN[sel];
+    h += `<div class="card"><h2 style="margin:0 0 6px">วัน ${sel}: ${esc(P.t)}</h2><div class="kv small">
+      <span>1. วอร์มอัพ</span><b>5 นาที</b><span class="muted" style="grid-column:1/-1;margin-top:-6px">เดินชัน 5% · 5 km/h + เซ็ตเบาของท่าแรก 1–2 เซ็ต</span>
+      <span>2. เวท ${P.x.length} ท่า</span><b>~50–55 นาที</b><span>3. เดินชัน 12% · 4 km/h</span><b>25 นาที</b><span>4. ยืดเหยียด</span><b>5 นาที</b></div>
+      <button class="btn primary block" data-act="wdone" data-k="${sel}" style="margin-top:10px">✅ วันนี้ทำวัน ${sel} เสร็จแล้ว (บันทึกออกกำลังกาย)</button></div>`;
+    h += P.x.map(exCardHtml).join("") + exCardHtml(["walk", "25 นาที", "—"], P.x.length);
+  }
+  h += `<details class="rep"><summary>📈 วิธีเพิ่มน้ำหนัก ให้กล้ามโตต่อ</summary><ul class="eq">
+    <li>ทุกท่ามีช่วงครั้ง เช่น 8–12: ถ้าทำได้ครบ 12 ทุกเซ็ต ครั้งหน้าเพิ่มน้ำหนัก 1 ขั้น (ดัมเบล +1–2 kg) แล้วเริ่มนับใหม่ที่ 8</li>
+    <li>ทุกเซ็ตต้องหนักจริง: จบเซ็ตแล้วควรเหลือแรงอีกแค่ 1–3 ครั้ง</li><li>จดน้ำหนักและจำนวนครั้งไว้ (เช่น ในโน้ตมือถือ) แล้วพยายามชนะตัวเองครั้งก่อน</li>
+    <li>ทุก 6–8 สัปดาห์ เล่นเบาลงครึ่งหนึ่ง 1 สัปดาห์ (deload) แล้วค่อยกลับมาหนักต่อ</li><li>ท่าไหล่ข้าง หลังกว้าง อกบน และหลังแขน คือส่วนที่ทำให้ดูบึกเร็วที่สุด อย่าข้าม</li></ul></details>
+  <details class="rep"><summary>🍚 กินอย่างไรให้เข้ากับการเวท</summary>
+    ${t ? `<div class="kv small" style="margin:8px 0">${cyc ? `<span>วันเวท</span><b>${t.kcal + CARB_STEP * 4} kcal · คาร์บ ${t.carb + CARB_STEP} g</b><span>วันพัก</span><b>${t.kcal - Math.min(CARB_STEP, t.carb) * 4} kcal · คาร์บ ${t.carb - Math.min(CARB_STEP, t.carb)} g</b>` : `<span>ทุกวัน</span><b>${t.kcal} kcal · คาร์บ ${t.carb} g</b>`}<span>โปรตีน (ทุกวัน)</span><b>${t.protein} g</b></div>` : ""}
+    <ul class="eq"><li>ก่อนเวท 45–60 นาที (ประมาณ 4 โมงเย็น): กล้วย 1 ลูก + นมจืดหรือโยเกิร์ต หรือขนมปัง 1 แผ่น + อกไก่</li>
+    <li>หลังเวทภายใน 2 ชั่วโมง: มื้อเย็นที่มีโปรตีน 35–45 g + ข้าวส่วนที่เพิ่มของวันเวท</li><li>โปรตีนแบ่ง 4 มื้อ มื้อละ 30–45 g</li></ul>
+    <label class="check"><input type="checkbox" data-act="carbcycle" ${cyc ? "checked" : ""}> ปรับข้าวตามวันเวท/วันพักอัตโนมัติ (+/− 2 ทัพพี)</label></details>
+  <details class="rep"><summary>🛒 อุปกรณ์ที่ควรมีเพิ่ม (ราคาไม่แพง)</summary><ul class="eq">
+    <li><b>ยางยืด Loop band 1 ชุด</b> (~300–500 บาท): ใช้ช่วยดึงข้อ ทำ Face pull และ Lateral raise แทนดัมเบล</li>
+    <li><b>ตาชั่งอาหารดิจิทัล</b> (~200 บาท): ชั่งข้าวและเนื้อช่วงแรก ช่วยให้กะปริมาณได้แม่นขึ้นมาก</li>
+    <li>ถ้าดัมเบลหนักสุดเบาเกินไป: ทำช้าลง (ลง 3 วิ ค้าง 1 วิ) หรือทำทีละข้าง เช่น Bulgarian split squat แทน Goblet squat</li>
+    <li>ถุงมือหรือผ้าจับ (ไม่บังคับ): ช่วยให้ดึงข้อและโรว์จับได้นานขึ้น</li></ul></details>
+  <p class="muted small">ถ้าเจ็บข้อต่อ (ไม่ใช่ปวดเมื่อยกล้ามเนื้อ) ให้หยุดท่านั้น และปรึกษาแพทย์หรือนักกายภาพ</p>`;
+  return h;
+}
+function markWorkoutDone(k) {
+  const d = dateKey(), list = state.ex[d] = state.ex[d] || [], P = WPLAN[k];
+  if (list.some(e => e.detail && e.detail.startsWith("แผนวัน " + k))) { toast("บันทึกวัน " + k + " ของวันนี้ไว้แล้ว"); return; }
+  const w = num(state.profile.weight) || 75, time = timeNow();
+  list.push({ id: uid(), time, type: "weights", name: `เวทวัน ${k}: ${P.t}`, minutes: 55, kcal: r0(3.5 * w * 55 / 60), detail: `แผนวัน ${k}\n` + P.x.map(r => `${EXDB[r[0]].n} ${r[1]}`).join("\n"), thumb: "" });
+  list.push({ id: uid(), time, type: "cardio", name: "เดินชัน 12% · 4 km/h", minutes: 25, kcal: r0(7 * w * 25 / 60), detail: "", thumb: "" });
+  saveEx(); state.days[d] = "train"; persist(K.days, state.days);
+  toast(`บันทึกเวทวัน ${k} + เดินชันแล้ว 💪 ปรับเวลา/แคลอรี่ได้ในหน้าวันนี้`); render();
+}
+
 /* ============ main render ============ */
 function render() {
-  $("#app").innerHTML = state.tab === "today" ? renderToday() : state.tab === "report" ? renderReport() : state.tab === "chat" ? renderChat() : renderProfile();
+  $("#app").innerHTML = state.tab === "today" ? renderToday() : state.tab === "report" ? renderReport() : state.tab === "chat" ? renderChat() : state.tab === "workout" ? renderWorkout() : renderProfile();
   document.querySelectorAll("nav .tab").forEach(b => b.classList.toggle("on", b.dataset.tab === state.tab));
   if (state.tab === "profile") autoModels();
 }
@@ -1575,6 +1806,10 @@ document.addEventListener("click", async e => {
   if (a === "tab") { state.tab = t.dataset.tab; render(); window.scrollTo(0, 0); }
   else if (a === "day") { state.date = shiftDate(state.date, +t.dataset.d); render(); }
   else if (a === "gotoday") { state.date = dateKey(); render(); }
+  else if (a === "daytype") { state.days[state.date] = t.dataset.v; persist(K.days, state.days); render(); }
+  else if (a === "wday") { state.wday = t.dataset.k; render(); }
+  else if (a === "wdone") markWorkoutDone(t.dataset.k);
+  else if (a === "carbcycle") { state.settings.carbCycle = t.checked; store.set(K.settings, state.settings); toast(t.checked ? "เปิดปรับข้าวตามวันเวท/วันพักแล้ว" : "ปิดแล้ว · ข้าวเท่ากันทุกวัน"); }
   else if (a === "range") { state.rep.range = t.dataset.r; render(); }
   else if (a === "rnav") { shiftReport(+t.dataset.d); render(); }
   else if (a === "godate") { state.date = t.dataset.date; state.tab = "today"; render(); window.scrollTo(0, 0); }
@@ -1714,6 +1949,7 @@ $("#fileImp").addEventListener("change", async e => {
     if (!confirm("นำเข้าข้อมูลจากไฟล์สำรอง? ข้อมูลในเครื่องนี้ (บันทึกอาหาร ออกกำลังกาย น้ำหนัก เมนูประจำ) จะถูกแทนที่")) return;
     const c = sanitizeBackup(j);
     state.log = c.log; state.ex = c.ex; state.coach = c.coach; state.body = c.body; state.fav = c.fav;
+    state.days = c.days; persist(K.days, state.days);
     persist(K.coach, state.coach); persist(K.body, state.body); persist(K.fav, state.fav);
     if (c.profile) { state.profile = c.profile; store.set(K.profile, state.profile); }
     saveLog(); saveEx(); render(); toast("นำเข้าข้อมูลแล้ว");
